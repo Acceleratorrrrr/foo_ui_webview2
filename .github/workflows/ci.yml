@@ -2,11 +2,12 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, foomini-acrylic-hold]
   pull_request:
     branches: [main]
   release:
     types: [published]
+  workflow_dispatch:
 
 # Cancel previous runs on the same ref.
 concurrency:
@@ -62,6 +63,14 @@ jobs:
 
       - name: Check generated headers are committed
         run: git diff --exit-code -- src
+
+      - name: Upload built foo_ui_webview2.dll
+        uses: actions/upload-artifact@v6
+        with:
+          name: foo_ui_webview2_x64
+          path: |
+            bin/Release_x64/foo_ui_webview2.dll
+            bin/Release_x64/WebView2Loader.dll
 
       - name: Upload test results
         if: always()
