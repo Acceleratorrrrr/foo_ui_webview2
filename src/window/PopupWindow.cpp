@@ -547,11 +547,17 @@ LRESULT PopupWindow::HandleMessage(UINT msg, WPARAM wParam, LPARAM lParam) {
                 EmitActivationEvidence("WM_NCACTIVATE",
                     std::string("active=") + WindowChromeTrace::BoolText(wParam != FALSE));
                 // 自绘菜单持有前台期间谎报激活态，保住本弹窗（菜单调用方，或菜单面
-                // 自身的 root↔submenu 交接）的 DWM 材质激活观感；外部窗口夺走前台时
-                // 判定为 false，正常降为 inactive。
+                // 自身的 root↔submenu 交接）的 DWM 材质激活观感；
+                // 对无边框 miniPlayer 且显式配置失焦亚克力（effectiveInactiveEffect == "acrylic"）的
+                // 悬浮窗同样保持 DWM 激活态观感，使 Win11 原生亚克力在失焦时仍维持实时桌面毛玻璃。
+                const bool holdMiniPlayerAcrylic =
+                    profile_ == "miniPlayer" &&
+                    resolvedChromeState_.effectiveInactiveEffect == "acrylic";
                 const WPARAM ncActive =
-                    (wParam == FALSE && MenuOverlayHost::GetInstance().ShouldHoldOwnerActivation(
-                         reinterpret_cast<HWND>(lParam)))
+                    (wParam == FALSE &&
+                     (holdMiniPlayerAcrylic ||
+                      MenuOverlayHost::GetInstance().ShouldHoldOwnerActivation(
+                          reinterpret_cast<HWND>(lParam))))
                         ? TRUE
                         : wParam;
                 // lParam = -1 告诉 DefWindowProc 仅更新激活状态，不重绘非客户区
@@ -2976,6 +2982,13 @@ bool PopupWindow::ApplyBackdropForActivation(bool active, bool forceRefresh) {
     if (result.success) {
         lastBackdropMode_ = result.mode;
         lastBackdropEffect_ = result.effect;
+    }
+    if (!active && !createParams_.frame &&
+        profile_ == "miniPlayer" &&
+        resolvedChromeState_.effectiveInactiveEffect == "acrylic" &&
+        hwnd_ && IsWindow(hwnd_)) {
+        // Re-assert active NC frame state so Win11 DWM Acrylic stays frosted after inactive reapply
+        DefWindowProcW(hwnd_, WM_NCACTIVATE, TRUE, -1);
     }
     return result.success;
 }
